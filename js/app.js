@@ -1161,6 +1161,115 @@
     save(); render(); toast('되돌렸어요');
   };
 
+  // ---------- 수정 코드 붙여넣기 ----------
+  // Claude가 채팅으로 주는 코드: {"v":1,"ops":[...]}
+  //   일정  edit {match, set} · add {item} · delete {match}   match = date + time 또는 title(일부)
+  //   경비  budget-edit {match, set} · budget-add {line} · budget-delete {match}   match = day + name(일부)
+  //   set.memoAdd 는 메모 뒤에 덧붙인다. 먼저 복사본에 차례로 적용해 보고, 하나라도 안 되면 적용하지 않는다
+  let patchPlan = null;
+  const ITEM_KEYS = ['date', 'time', 'end', 'title', 'place', 'category', 'memo', 'mapUrl'];
+  const LINE_KEYS = ['day', 'cat', 'name', 'unit', 'cur', 'qty', 'memo', 'actual'];
+  const parsePatch = text => {
+    const t = String(text).replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+    const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a < 0 || b < a) throw new Error('코드에서 { } 를 찾지 못했어요');
+    const j = JSON.parse(t.slice(a, b + 1));
+    if (!j || !Array.isArray(j.ops) || !j.ops.length) throw new Error('수정할 내용(ops)이 없어요');
+    return j.ops;
+  };
+  const planPatch = ops => {
+    const items = JSON.parse(JSON.stringify(state.items));
+    const budget = state.extras && state.extras.budget ? JSON.parse(JSON.stringify(state.extras.budget)) : null;
+    const rows = [];
+    const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+    const label = i => `${fmtShort(i.date)} ${i.time} ${i.title}`;
+    const findItem = m => {
+      if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(m.date || '')) throw new Error('찾을 일정의 날짜(date)가 없어요');
+      const hit = items.filter(i => i.date === m.date && (!m.time || i.time === m.time) && (!m.title || i.title.includes(m.title)));
+      if (hit.length !== 1) throw new Error(hit.length ? `'${m.title || m.time}'에 맞는 일정이 ${hit.length}개예요` : `${m.date} ${m.time || ''} ${m.title || ''} 일정을 찾지 못했어요`);
+      return hit[0];
+    };
+    const tidy = it => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date || '') || !/^\d{2}:\d{2}$/.test(it.time || '')) throw new Error('날짜는 2027-01-19, 시간은 09:30 형식이어야 해요');
+      if (it.end && !/^\d{2}:\d{2}$/.test(it.end)) throw new Error('끝 시간은 09:30 형식이어야 해요');
+      if (!String(it.title || '').trim()) throw new Error('일정 이름이 비었어요');
+      if (it.end) { const a = toMin(it.time), b = toMin(it.end); it.duration = b > a ? b - a : b < a ? b + 1440 - a : null; } else { it.end = null; it.duration = null; }
+      touched.add(it.id);
+    };
+    const touched = new Set();
+    const findLine = m => {
+      if (!budget) throw new Error('경비 표가 없어요');
+      const hit = budget.lines.filter(l => (!m.day || l.day === m.day) && (!m.name || l.name.includes(m.name)));
+      if (hit.length !== 1) throw new Error(hit.length ? `'${m.name}'에 맞는 경비가 ${hit.length}개예요` : `${m.day || ''} ${m.name || ''} 경비를 찾지 못했어요`);
+      return hit[0];
+    };
+    const lineKrwOf = l => { l.unit = +l.unit || 0; l.qty = +l.qty || 1; l.cur = String(l.cur || 'KRW').toUpperCase(); l.budget = l.cur === 'KRW' ? l.unit * l.qty : budget.rate ? l.unit * l.qty * budget.rate : 0; };
+    ops.forEach((op, n) => {
+      try {
+        if (op.op === 'edit') {
+          const it = findItem(op.match), before = label(it), set = op.set || {};
+          Object.assign(it, pick(set, ITEM_KEYS));
+          if (set.memoAdd) it.memo = (it.memo ? it.memo + ' · ' : '') + set.memoAdd;
+          tidy(it);
+          const what = Object.keys(set).map(k => k === 'memoAdd' ? `메모 추가: ${set.memoAdd}` : k === 'memo' ? `메모: ${set.memo || '(지움)'}` : `${{ date: '날짜', time: '시작', end: '끝', title: '이름', place: '장소', category: '구분', mapUrl: '지도' }[k] || k} → ${set[k] || '(지움)'}`).join(' · ');
+          rows.push({ ok: true, kind: '수정', text: `${before}`, sub: what });
+        } else if (op.op === 'add') {
+          const it = { id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) + n, place: '', category: '', memo: '', mapUrl: '', ...pick(op.item || {}, ITEM_KEYS) };
+          tidy(it); items.push(it);
+          rows.push({ ok: true, kind: '추가', text: label(it), sub: [it.end && `~${it.end}`, it.category, it.memo].filter(Boolean).join(' · ') });
+        } else if (op.op === 'delete') {
+          const it = findItem(op.match); items.splice(items.indexOf(it), 1);
+          rows.push({ ok: true, kind: '삭제', text: label(it) });
+        } else if (op.op === 'budget-edit') {
+          const l = findLine(op.match || {}), set = op.set || {};
+          Object.assign(l, pick(set, LINE_KEYS)); if (set.memoAdd) l.memo = (l.memo ? l.memo + ' · ' : '') + set.memoAdd; lineKrwOf(l);
+          rows.push({ ok: true, kind: '경비 수정', text: `${l.day} ${l.name}`, sub: `${won(l.budget)}` });
+        } else if (op.op === 'budget-add') {
+          if (!budget) throw new Error('경비 표가 없어요');
+          const l = { day: '공통', cat: '기타', name: '', unit: 0, cur: 'KRW', qty: 1, memo: '', actual: null, link: '', ...pick(op.line || {}, LINE_KEYS) };
+          if (!String(l.name).trim()) throw new Error('경비 항목 이름이 비었어요');
+          lineKrwOf(l); budget.lines.push(l);
+          rows.push({ ok: true, kind: '경비 추가', text: `${l.day} ${l.name}`, sub: won(l.budget) });
+        } else if (op.op === 'budget-delete') {
+          const l = findLine(op.match || {}); budget.lines.splice(budget.lines.indexOf(l), 1);
+          rows.push({ ok: true, kind: '경비 삭제', text: `${l.day} ${l.name}` });
+        } else throw new Error(`모르는 수정 종류예요: ${op.op}`);
+      } catch (e) { rows.push({ ok: false, kind: `${n + 1}번`, text: e.message }); }
+    });
+    // 겹침은 모든 수정을 마친 결과로 한 번에 본다 (수정 순서와 상관없게)
+    items.filter(it => touched.has(it.id)).forEach(it => {
+      const [a, b] = spanOf(it);
+      const c = items.find(o => o.id !== it.id && o.date === it.date && (() => { const [x, y] = spanOf(o); return (a < y && x < b) || a === x; })());
+      if (c) rows.push({ ok: false, kind: '겹침', text: `${label(it)} 이(가) '${c.title}' (${c.time}${c.end ? '~' + c.end : ''})과 시간이 겹쳐요` });
+    });
+    items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    return { items, budget, rows, ok: rows.every(r => r.ok) };
+  };
+  const showPatch = () => {
+    const box = $('#patch-result'), btn = $('#patch-apply');
+    patchPlan = null; btn.disabled = true;
+    let ops;
+    try { ops = parsePatch($('#patch-input').value); } catch (e) { box.innerHTML = `<p class="warn">코드를 읽지 못했어요: ${esc(e.message)}</p>`; return; }
+    const p = planPatch(ops);
+    box.innerHTML = `<ul class="patch-list">${p.rows.map(r => `<li class="${r.ok ? '' : 'bad'}"><span class="chip ${r.ok ? 'later' : 'soon'}">${esc(r.kind)}</span><span><b>${esc(r.text)}</b>${r.sub ? `<small class="muted">${esc(r.sub)}</small>` : ''}</span></li>`).join('')}</ul>
+      <p class="${p.ok ? 'muted small' : 'warn'}">${p.ok ? `${p.rows.length}건을 적용할 수 있어요. 적용한 뒤에도 되돌릴 수 있어요.` : '안 되는 항목이 있어서 적용할 수 없어요. 코드를 다시 받아 주세요.'}</p>`;
+    if (p.ok) { patchPlan = p; btn.disabled = false; }
+  };
+  const applyPatch = () => {
+    if (!patchPlan) return;
+    remember();
+    const known = new Set(state.items.map(i => i.id));
+    state.items = patchPlan.items;
+    if (patchPlan.budget) state.extras.budget = patchPlan.budget;
+    const now = Date.now();
+    state.items.forEach(it => { if (known.has(it.id)) return; const l = leadOf(it); if (l != null && startMs(it) - l * 60000 < now - 60000) state.fired[it.id] = true; });
+    const n = patchPlan.rows.length; patchPlan = null;
+    save(); render();
+    $('#patch-input').value = ''; $('#patch-apply').disabled = true;
+    $('#patch-result').innerHTML = `<p class="muted small">${n}건을 반영했어요.</p>`;
+    toast(`수정 코드 ${n}건을 반영했어요`, '일정 · 경비 탭에서 확인해 보세요', null, true);
+  };
+
   // 지금 일정을 엑셀로 저장(여행경비 시트가 있으면 실제 지출까지 함께)
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -1982,6 +2091,9 @@
   };
 
   $('#export-btn').addEventListener('click', exportExcel);
+  $('#patch-preview').addEventListener('click', showPatch);
+  $('#patch-apply').addEventListener('click', applyPatch);
+  $('#patch-input').addEventListener('input', () => { patchPlan = null; $('#patch-apply').disabled = true; });
   // 위젯 스크립트를 클립보드로 복사(아이폰에서 Scriptable에 붙여 넣기용)
   $('#copy-widget').addEventListener('click', async () => {
     const msg = $('#copy-widget-msg');

@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Gamja+Flower&family=Gowun+Dodum&family=Urbanist:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=50">
+  <link rel="stylesheet" href="css/style.css?v=51">
 </head>
 <body>
   <div class="app">
@@ -147,6 +147,13 @@
           </div>
         </header>
         <div class="settings-grid">
+          <div class="card" id="patch-card">
+            <h3 class="card-title"><svg><use href="#i-sheet"/></svg>수정 코드 붙여넣기</h3>
+            <p class="muted small">Claude가 채팅으로 준 수정 코드를 붙여넣고 미리보기를 누르면, 바뀔 내용을 먼저 보여 줘요. 확인한 뒤 적용하면 일정과 경비에 바로 반영돼요.</p>
+            <label class="field"><span>수정 코드</span><textarea id="patch-input" rows="4" spellcheck="false" autocomplete="off" placeholder='{"v":1,"ops":[...]}'></textarea></label>
+            <div class="btn-row"><button class="btn btn-secondary" id="patch-preview">미리보기</button><button class="btn btn-primary" id="patch-apply" disabled>적용하기</button></div>
+            <div id="patch-result" aria-live="polite"></div>
+          </div>
           <div class="card" hidden>
             <h3 class="card-title"><svg><use href="#i-globe"/></svg>계정 · 기기 간 공유</h3>
             <div id="account"></div>
@@ -249,6 +256,6 @@
   <script src="vendor/firebase/firebase-app-compat.js"></script>
   <script src="vendor/firebase/firebase-auth-compat.js"></script>
   <script src="vendor/firebase/firebase-firestore-compat.js"></script>
-  <script src="js/app.js?v=50"></script>
+  <script src="js/app.js?v=51"></script>
 </body>
 </html>
