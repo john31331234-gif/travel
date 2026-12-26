@@ -975,3 +975,20 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
 .patch-list li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .patch-list li.bad b { color: var(--accent-ink); }
 .patch-list .chip { flex: none; }
+
+/* 식사 일정의 식당 */
+.food-rows { display: flex; flex-direction: column; gap: 10px; }
+.food-row { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 10px; border: var(--line-thin); border-radius: var(--r-sm); background: var(--bg-subtle); }
+.food-row:first-child { border-color: var(--brand); }
+.food-row input { min-height: 44px; }
+.food-row input[name="food_name"] { font-weight: 700; }
+.food-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.food-row:first-child [data-food-up] { display: none; }
+.ed-food > .btn { align-self: flex-start; margin-top: 8px; }
+.ed-food-show { align-self: flex-start; }
+.food-list { display: flex; flex-direction: column; gap: 6px; }
+.food-list .label { margin: 0; }
+.food-list .chip { font-size: 12px; margin-left: 4px; vertical-align: 1px; }
+.s-food { color: var(--text-secondary); }
+.tt-block .tt-food { display: block; font-size: 11px; font-weight: 600; opacity: .8; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:root[data-skin="sketch"] .tt-block .tt-food { font-family: var(--font-small); font-size: 12px; }

@@ -103,7 +103,14 @@
     remind: { label: '알림', words: ['알림', '알람', '리마인드', 'remind', 'alert', 'alarm'] },
     category: { label: '구분', words: ['구분', '분류', '종류', '카테고리', 'category', 'type'] },
     map: { label: '지도 링크', words: ['지도', '링크', 'map', 'url', 'link'] },
+    food: { label: '식당', words: ['식당', '맛집', 'restaurant'] },
   };
+  // 엑셀의 식당 칸: "이름 (메모) <https://…>" 을 " / " 로 이어 쓴다
+  const foodToText = list => (list || []).filter(f => f && f.name).map(f => `${f.name}${f.note ? ` (${f.note})` : ''}${f.url ? ` <${f.url}>` : ''}`).join(' / ');
+  const foodFromText = t => String(t || '').split(/\s+\/\s+|\n/).map(x => x.trim()).filter(Boolean).map(x => {
+    const m = x.match(/^(.*?)(?:\s*\(([^()]*)\))?(?:\s*<(https:\/\/[^>\s]+)>)?$/) || [];
+    return { name: (m[1] || x).trim(), note: (m[2] || '').trim(), url: m[3] || '' };
+  }).filter(f => f.name);
   const norm = s => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, '');
   const guessMapping = headers => {
     const map = {};
@@ -302,6 +309,7 @@
         remind: parseRemind(cell('remind')),
         category: String(cell('category') || '').trim(),
         mapUrl: /^https:\/\//.test(mapLink) ? mapLink : '',
+        food: foodFromText(cell('food')),
       });
     });
     out.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -340,8 +348,13 @@
   const mapUrl = q => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
   const dirUrl = q => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}`;
   // 엑셀에 지도 링크가 있으면 그걸 쓰고, 없으면 장소(없으면 제목)로 검색한다
-  const itemMap = it => it.mapUrl || mapUrl(it.place || `${it.title} ${city().en}`);
+  // 식사 일정의 식당: [{ name, url, note }] · 첫 번째가 1순위 (지도 · 길찾기도 1순위 식당으로)
+  const foodOf = it => Array.isArray(it.food) ? it.food.filter(f => f && f.name) : [];
+  const foodMap = f => f.url || mapUrl(`${f.name} ${city().en}`);
+  const isMealCat = c => /식사|식당|맛집|아침|점심|저녁|조식|meal|food/i.test(String(c || ''));
+  const itemMap = it => { const f = foodOf(it)[0]; return f ? foodMap(f) : it.mapUrl || mapUrl(it.place || `${it.title} ${city().en}`); };
   const itemQuery = it => {
+    const f = foodOf(it)[0]; if (f) return `${f.name} ${city().en}`;
     if (it.place) return it.place;
     try { const q = new URL(it.mapUrl).searchParams.get('query'); if (q) return q; } catch { /* 링크가 아니면 제목으로 */ }
     return `${it.title} ${city().en}`;
@@ -405,7 +418,7 @@
       <span class="s-time"><b>${it.time}</b><span>${fmtDur(it.duration) || '&nbsp;'}</span></span>
       <span class="s-body">
         <span class="s-title"><span>${esc(it.title)}</span>${chip}</span>
-        ${it.place ? `<span class="s-meta">${icon('pin')}<span>${esc(it.place)}</span></span>` : it.category ? `<span class="s-meta"><span>${esc(it.category)}</span>${it.mapUrl ? `${icon('pin')}<span>지도 있음</span>` : ''}</span>` : ''}
+        ${foodOf(it).length ? `<span class="s-meta s-food">${icon('pin')}<span>${esc(foodOf(it)[0].name)}${foodOf(it).length > 1 ? ` 외 ${foodOf(it).length - 1}곳` : ''}</span></span>` : it.place ? `<span class="s-meta">${icon('pin')}<span>${esc(it.place)}</span></span>` : it.category ? `<span class="s-meta"><span>${esc(it.category)}</span>${it.mapUrl ? `${icon('pin')}<span>지도 있음</span>` : ''}</span>` : ''}
         <span class="s-meta s-alert">${icon('bell')}<span>${fmtLead(leadOf(it))}</span></span>
       </span>
       ${icon('chev')}
@@ -597,7 +610,7 @@
         const size = ds.length === 1 ? (dur < 20 ? ' sz-xs' : dur < 35 ? ' sz-s' : dur < 70 ? ' sz-m' : ' sz-l') : '';
         return `<button class="tt-block${dur <= 35 ? ' short' : ''}${size}${clashOf(it, it.id) ? ' clash' : ''}" data-cat="${catKey(it.category)}" data-open="${esc(it.id)}"${lv ? ` data-level="${lv}"` : ''}${st === 'done' ? ' data-done' : ''}${state.flash === it.id ? ' data-flash' : ''}
           style="--t:${top(s[0])};--h:${dur};--lane:${lane};--of:${of}" title="${it.time}${it.end ? '~' + it.end : ''} ${esc(it.title)}">
-          <small>${it.time}${it.end ? `<i>~${it.end}</i>` : ''}${lv ? `<em>${lv === 'late' ? '지연' : '빠듯'}</em>` : ''}</small><span>${esc(it.title)}</span><i class="tt-resize" aria-hidden="true"></i></button>`;
+          <small>${it.time}${it.end ? `<i>~${it.end}</i>` : ''}${lv ? `<em>${lv === 'late' ? '지연' : '빠듯'}</em>` : ''}</small><span>${esc(it.title)}</span>${foodOf(it).length && dur > 35 ? `<b class="tt-food">${esc(foodOf(it)[0].name)}</b>` : ''}<i class="tt-resize" aria-hidden="true"></i></button>`;
       }).join('');
       const nowLine = d === t ? (() => { const m = toMin(timeIn(now, city().tz)); return m >= startH * 60 && m <= endH * 60 ? `<i class="tt-now" style="--t:${top(m)}"></i>` : ''; })() : '';
       return `<div class="tt-col" data-tt-date="${d}" style="--total:${total}">${blocks}${nowLine}</div>`;
@@ -882,7 +895,7 @@
       <div class="card">
         <h3 class="card-title">${icon('sheet')}열 확인<span class="right">틀리면 직접 골라 주세요</span></h3>
         ${p.sheetNames.length > 1 ? `<label class="field"><span>시트 <span class="muted small">(일정이 가장 많은 시트를 골랐어요)</span></span><select id="sheet-select">${p.sheetNames.map(n => `<option ${n === p.sheetName ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
-        <div class="map-grid">${['date', 'time', 'title', 'place', 'memo', 'remind', 'end', 'day', 'category', 'map'].map(f => `<label>${FIELDS[f].label}<select data-map="${f}">${fieldOpts(p.map[f])}</select></label>`).join('')}</div>
+        <div class="map-grid">${['date', 'time', 'title', 'place', 'memo', 'remind', 'end', 'day', 'category', 'map', 'food'].map(f => `<label>${FIELDS[f].label}<select data-map="${f}">${fieldOpts(p.map[f])}</select></label>`).join('')}</div>
         ${!items.length ? '<p class="warn">날짜·시간·일정 열을 확인해 주세요.</p>' : ''}
         ${problems.length ? `<p class="warn">${problems.length}줄은 건너뛰었어요: ${problems.slice(0, 3).map(x => `${x.row}번째 줄 "${esc(x.title)}" (${x.reason})`).join(', ')}${problems.length > 3 ? ' …' : ''}</p>` : ''}
         ${items.length ? `<div class="table-wrap"><table>
@@ -986,7 +999,8 @@
       </div>
       <div class="sheet-body">
         ${(() => { const tr = transportFor(it); return tr ? segHtml(tr, true) : ''; })()}
-        ${it.place || it.mapUrl ? `<div class="info-row"><span class="ib">${icon('pin')}</span><div><b>${esc(it.place || q)}</b><span class="muted small">구글 지도에서 열려요</span></div><a class="link" href="${itemMap(it)}" target="_blank" rel="noopener">지도 ↗</a></div>` : ''}
+        ${foodOf(it).length ? `<div class="food-list"><p class="label">식당</p>${foodOf(it).map((f, i) => `<div class="info-row"><span class="ib">${icon('pin')}</span><div><b>${esc(f.name)}${i === 0 && foodOf(it).length > 1 ? ' <span class="chip next">1순위</span>' : ''}</b>${f.note ? `<span class="muted small">${esc(f.note)}</span>` : ''}</div><a class="link" href="${foodMap(f)}" target="_blank" rel="noopener">지도 ↗</a></div>`).join('')}</div>` : ''}
+        ${!foodOf(it).length && (it.place || it.mapUrl) ? `<div class="info-row"><span class="ib">${icon('pin')}</span><div><b>${esc(it.place || q)}</b><span class="muted small">구글 지도에서 열려요</span></div><a class="link" href="${itemMap(it)}" target="_blank" rel="noopener">지도 ↗</a></div>` : ''}
         ${it.category ? `<div class="info-row"><span class="ib">${icon('calendar')}</span><div><b>${esc(it.category)}</b><span class="muted small">구분</span></div></div>` : ''}
         <div class="info-row"><span class="ib">${icon('bell')}</span><div><b>${lead == null ? '알림 꺼짐' : `${timeIn(s - lead * 60000, city().tz)}에 알림`}</b><span class="muted small">${fmtLead(lead)}</span></div></div>
         <div class="pills wrap" aria-label="이 일정 알림 시점">${[null, ...LEADS].map(l => `<button class="pill ${lead === l ? 'on' : ''}" data-item-lead="${l == null ? 'off' : l}" data-id="${esc(it.id)}">${l == null ? '끔' : l === 0 ? '정각' : l >= 60 ? l / 60 + '시간 전' : l + '분 전'}</button>`).join('')}</div>
@@ -1042,6 +1056,12 @@
   };
   let undoBuf = null;
   const remember = () => { undoBuf = JSON.stringify({ items: state.items, budget: state.extras && state.extras.budget || null }); };
+  const foodRow = (f = {}) => `<div class="food-row">
+      <input name="food_name" maxlength="60" value="${esc(f.name || '')}" placeholder="식당 이름 (예: 이치란 텐진점)" autocomplete="off" aria-label="식당 이름">
+      <input name="food_note" maxlength="80" value="${esc(f.note || '')}" placeholder="메뉴 · 예산 · 예약 (선택)" aria-label="식당 메모">
+      <input name="food_url" type="url" value="${esc(f.url || '')}" placeholder="지도 링크 (선택 · 비우면 이름으로 검색)" aria-label="식당 지도 링크">
+      <div class="food-btns"><button type="button" class="btn btn-secondary btn-sm" data-food-up>1순위로</button><button type="button" class="btn btn-secondary btn-sm" data-food-del>빼기</button></div>
+    </div>`;
   const openEditor = (id, date, at) => {
     const it = id ? state.items.find(i => i.id === id) : null;
     const dlg = $('#detail'), ds = days();
@@ -1073,6 +1093,10 @@
           <input id="ed-category" name="category" maxlength="20" value="${v('category')}" placeholder="직접 입력" class="ed-cat-input">
         </div>
         <label class="field"><span>장소 <i class="muted small">선택 · 지도 검색에 써요</i></span><input id="ed-place" name="place" maxlength="120" value="${v('place')}" placeholder="주소나 가게 이름"></label>
+        ${(() => { const fs = it ? foodOf(it) : [], show = fs.length > 0 || (it && isMealCat(it.category)); return `<div class="field ed-food"${show ? '' : ' hidden'}><span>식당 <i class="muted small">여러 곳이면 맨 위가 1순위 · 지도와 길찾기도 1순위로</i></span>
+          <div class="food-rows">${(fs.length ? fs : [{}]).map(foodRow).join('')}</div>
+          <button type="button" class="btn btn-secondary btn-sm" data-food-add>${icon('plus')}식당 추가</button></div>
+          <button type="button" class="link ed-food-show" data-food-show${show ? ' hidden' : ''}>${icon('plus')}식당 넣기</button>`; })()}
         <details class="more ed-more"${moreOpen ? ' open' : ''}><summary>메모 · 알림 · 지도 링크</summary>
           <label class="field"><span>메모</span><textarea id="ed-memo" name="memo" rows="3" maxlength="500">${v('memo')}</textarea></label>
           <label class="field"><span>알림</span><select id="ed-remind" name="remind">
@@ -1103,7 +1127,11 @@
     if (t.dataset.edDate) { E.date.value = t.dataset.edDate; $$('[data-ed-date]', f).forEach(b => b.classList.toggle('on', b === t)); $('.ed-date-other', f).classList.remove('on'); return true; }
     if (t.dataset.edNudge) { if (/^\d{2}:\d{2}$/.test(E.time.value)) { const dur = /^\d{2}:\d{2}$/.test(E.end.value) ? toMin(E.end.value) - toMin(E.time.value) : null; E.time.value = addMin(E.time.value, +t.dataset.edNudge); if (dur != null) E.end.value = addMin(E.time.value, dur); } return true; }
     if (t.dataset.edDur) { E.end.value = +t.dataset.edDur && /^\d{2}:\d{2}$/.test(E.time.value) ? addMin(E.time.value, +t.dataset.edDur) : ''; return true; }
-    if (t.dataset.edCat != null) { const on = !t.classList.contains('on'); $$('[data-ed-cat]', f).forEach(b => b.classList.toggle('on', on && b === t)); E.category.value = on ? t.dataset.edCat : ''; return true; }
+    if (t.dataset.edCat != null) { const on = !t.classList.contains('on'); $$('[data-ed-cat]', f).forEach(b => b.classList.toggle('on', on && b === t)); E.category.value = on ? t.dataset.edCat : ''; if (on && isMealCat(t.dataset.edCat)) { $('.ed-food', f).hidden = false; $('.ed-food-show', f).hidden = true; } return true; }
+    if (t.hasAttribute('data-food-show')) { $('.ed-food', f).hidden = false; t.hidden = true; const n = $('.food-row [name=food_name]', f); if (n) n.focus(); return true; }
+    if (t.hasAttribute('data-food-add')) { $('.food-rows', f).insertAdjacentHTML('beforeend', foodRow()); const rows = $$('.food-row', f); rows[rows.length - 1].querySelector('input').focus(); return true; }
+    if (t.hasAttribute('data-food-del')) { const row = t.closest('.food-row'); if ($$('.food-row', f).length > 1) row.remove(); else row.querySelectorAll('input').forEach(x => { x.value = ''; }); return true; }
+    if (t.hasAttribute('data-food-up')) { const row = t.closest('.food-row'); row.parentNode.prepend(row); return true; }
     if (t.hasAttribute('data-ed-copy')) { saveEditor(f, 'copy'); return true; }
     if (t.hasAttribute('data-ed-again')) { saveEditor(f, 'again'); return true; }
     return false;
@@ -1118,11 +1146,13 @@
     if (!/^\d{2}:\d{2}$/.test(f('time'))) return err('시작 시간을 골라 주세요.');
     const map = f('map');
     if (map && !/^https:\/\//.test(map)) return err('지도 링크는 https:// 로 시작해야 해요.');
+    const food = $$('.food-row', form).map(row => ({ name: row.querySelector('[name=food_name]').value.trim(), note: row.querySelector('[name=food_note]').value.trim(), url: row.querySelector('[name=food_url]').value.trim() })).filter(x => x.name);
+    if (food.some(x => x.url && !/^https:\/\//.test(x.url))) return err('식당 지도 링크는 https:// 로 시작해야 해요.');
     const end = /^\d{2}:\d{2}$/.test(f('end')) ? f('end') : null;
     let duration = null;
     if (end) { const a = toMin(f('time')), b = toMin(end); duration = b > a ? b - a : b < a ? b + 1440 - a : null; }
     const r = f('remind');
-    const data = { date: f('date'), time: f('time'), end, duration, title: f('title'), place: f('place'), category: f('category'), memo: form.elements.memo.value.trim(), mapUrl: map, remind: r === 'default' ? undefined : r === 'off' ? null : +r };
+    const data = { date: f('date'), time: f('time'), end, duration, title: f('title'), place: f('place'), category: f('category'), memo: form.elements.memo.value.trim(), mapUrl: map, food, remind: r === 'default' ? undefined : r === 'off' ? null : +r };
     const editingId = mode === 'copy' ? null : form.dataset.id || null;
     // 복제본은 그날 마지막 일정이 끝난 뒤로 놓는다 (원래 일정과 겹치지 않게)
     if (mode === 'copy') { data.time = nextFreeTime(data.date); if (data.duration) data.end = addMin(data.time, data.duration); }
@@ -1167,7 +1197,7 @@
   //   경비  budget-edit {match, set} · budget-add {line} · budget-delete {match}   match = day + name(일부)
   //   set.memoAdd 는 메모 뒤에 덧붙인다. 먼저 복사본에 차례로 적용해 보고, 하나라도 안 되면 적용하지 않는다
   let patchPlan = null;
-  const ITEM_KEYS = ['date', 'time', 'end', 'title', 'place', 'category', 'memo', 'mapUrl'];
+  const ITEM_KEYS = ['date', 'time', 'end', 'title', 'place', 'category', 'memo', 'mapUrl', 'food'];
   const LINE_KEYS = ['day', 'cat', 'name', 'unit', 'cur', 'qty', 'memo', 'actual'];
   const parsePatch = text => {
     const t = String(text).replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
@@ -1193,6 +1223,7 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date || '') || !/^\d{2}:\d{2}$/.test(it.time || '')) throw new Error('날짜는 2027-01-19, 시간은 09:30 형식이어야 해요');
       if (it.end && !/^\d{2}:\d{2}$/.test(it.end)) throw new Error('끝 시간은 09:30 형식이어야 해요');
       if (!String(it.title || '').trim()) throw new Error('일정 이름이 비었어요');
+      if (it.food !== undefined) { if (!Array.isArray(it.food)) throw new Error('식당(food)은 [{"name":"…"}] 목록이어야 해요'); it.food = it.food.map(f => typeof f === 'string' ? { name: f } : f).filter(f => f && f.name).map(f => ({ name: String(f.name), note: String(f.note || ''), url: /^https:\/\//.test(f.url || '') ? f.url : '' })); }
       if (it.end) { const a = toMin(it.time), b = toMin(it.end); it.duration = b > a ? b - a : b < a ? b + 1440 - a : null; } else { it.end = null; it.duration = null; }
       touched.add(it.id);
     };
@@ -1211,12 +1242,12 @@
           Object.assign(it, pick(set, ITEM_KEYS));
           if (set.memoAdd) it.memo = (it.memo ? it.memo + ' · ' : '') + set.memoAdd;
           tidy(it);
-          const what = Object.keys(set).map(k => k === 'memoAdd' ? `메모 추가: ${set.memoAdd}` : k === 'memo' ? `메모: ${set.memo || '(지움)'}` : `${{ date: '날짜', time: '시작', end: '끝', title: '이름', place: '장소', category: '구분', mapUrl: '지도' }[k] || k} → ${set[k] || '(지움)'}`).join(' · ');
+          const what = Object.keys(set).map(k => k === 'memoAdd' ? `메모 추가: ${set.memoAdd}` : k === 'memo' ? `메모: ${set.memo || '(지움)'}` : k === 'food' ? `식당 → ${(set.food || []).map(f => typeof f === 'string' ? f : f.name).join(', ') || '(지움)'}` : `${{ date: '날짜', time: '시작', end: '끝', title: '이름', place: '장소', category: '구분', mapUrl: '지도' }[k] || k} → ${set[k] || '(지움)'}`).join(' · ');
           rows.push({ ok: true, kind: '수정', text: `${before}`, sub: what });
         } else if (op.op === 'add') {
           const it = { id: 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5) + n, place: '', category: '', memo: '', mapUrl: '', ...pick(op.item || {}, ITEM_KEYS) };
           tidy(it); items.push(it);
-          rows.push({ ok: true, kind: '추가', text: label(it), sub: [it.end && `~${it.end}`, it.category, it.memo].filter(Boolean).join(' · ') });
+          rows.push({ ok: true, kind: '추가', text: label(it), sub: [it.end && `~${it.end}`, it.category, it.memo, foodOf(it).length && `식당: ${foodOf(it).map(f => f.name).join(', ')}`].filter(Boolean).join(' · ') });
         } else if (op.op === 'delete') {
           const it = findItem(op.match); items.splice(items.indexOf(it), 1);
           rows.push({ ok: true, kind: '삭제', text: label(it) });
@@ -1273,8 +1304,8 @@
   // 지금 일정을 엑셀로 저장(여행경비 시트가 있으면 실제 지출까지 함께)
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
-    const rows = [['날짜', '시간', '종료', '일정', '장소', '구분', '메모', '알림', '지도 URL']].concat(state.items.map(it => [it.date, it.time, it.end || '', it.title, it.place || '', it.category || '', it.memo || '', it.remind === undefined ? '' : it.remind === null ? '없음' : it.remind === 0 ? '정각' : `${it.remind}분 전`, it.mapUrl || '']));
-    const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 11 }, { wch: 6 }, { wch: 6 }, { wch: 26 }, { wch: 28 }, { wch: 10 }, { wch: 30 }, { wch: 8 }, { wch: 30 }];
+    const rows = [['날짜', '시간', '종료', '일정', '장소', '구분', '메모', '식당', '알림', '지도 URL']].concat(state.items.map(it => [it.date, it.time, it.end || '', it.title, it.place || '', it.category || '', it.memo || '', foodToText(it.food), it.remind === undefined ? '' : it.remind === null ? '없음' : it.remind === 0 ? '정각' : `${it.remind}분 전`, it.mapUrl || '']));
+    const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 11 }, { wch: 6 }, { wch: 6 }, { wch: 26 }, { wch: 28 }, { wch: 10 }, { wch: 30 }, { wch: 30 }, { wch: 8 }, { wch: 30 }];
     XLSX.utils.book_append_sheet(wb, ws, '일정');
     const b = state.extras && state.extras.budget;
     if (b) {
