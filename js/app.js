@@ -1056,6 +1056,88 @@
   };
   let undoBuf = null;
   const remember = () => { undoBuf = JSON.stringify({ items: state.items, budget: state.extras && state.extras.budget || null }); };
+  // ---------- 식당 추천 목록 (여행지별 · 지역별) ----------
+  // meals: b 아침 · l 점심 · d 저녁 · n 늦은 밤. 출처: 여행 블로그 · 관광청 · 식당 소개 페이지 (2026년 12월 조사, 영업시간은 방문 전 확인)
+  const FOOD_RECS = {
+    fukuoka: [
+      { area: '텐진', keys: /텐진|天神|이나치카|원파이브|와타나베/, list: [
+        { name: '오니기리 고리짱', note: '주먹밥 · 오차즈케 · 07:00 오픈 · 텐진미나미역 도보 6분', meals: 'b' },
+        { name: '웨스트 우동 텐진점', note: '고보텐 우동 · 빨리 나와 짧은 식사에 좋음', meals: 'bld' },
+        { name: '이나바쵸 잇케이', note: '도미 오차즈케 · 텐진 지하 이나치카', meals: 'ld' },
+        { name: '키스이테이 이와타야점', note: '일본 가정식 한상 · 11:00~22:00', meals: 'ld' },
+        { name: '마코토 (食事と酒処 真)', note: '고등어구이 정식 · 점심 대기 김', meals: 'l' },
+      ] },
+      { area: '다이묘', keys: /다이묘|大名|아카사카/, list: [
+        { name: '하카타 잇푸도 다이묘 본점', note: '돈코츠 라멘 · 11:00~23:00 · 한국어 메뉴', meals: 'ld' },
+        { name: '혼카쿠 야키토리 헤테 다이묘 본점', note: '야키토리 · 점심 메뉴 있음', meals: 'ld' },
+        { name: '로터스 팔레스 다이묘점', note: '베트남 요리 · 채식 메뉴 · 11:00~22:00', meals: 'ld' },
+        { name: '타라후쿠 다이묘점', note: '이자카야 · 점심 정식', meals: 'ld' },
+      ] },
+      { area: '나카스 · 캐널시티', keys: /나카스|中洲|캐널|야타이|屋台|기온/, list: [
+        { name: '나카스 야타이 거리', note: '강변 포장마차 · 명란 · 라멘 · 꼬치 · 18시쯤부터', meals: 'dn' },
+        { name: '캐널시티 라멘 스타디움', note: '라멘 가게 모음 · 실내라 비 오는 날 대체로', meals: 'ldn' },
+        { name: '야스베 (安兵衛)', note: '오뎅 노포 · 니시나카스 · 휴무 잦음', meals: 'dn' },
+      ] },
+      { area: '나가하마', keys: /나가하마|長浜/, list: [
+        { name: '하카타 도요이치 나가하마 식당', note: '나가하마 시장 근처 식당', meals: 'ld' },
+        { name: '원조 나가하마야 (元祖長浜屋)', note: '나가하마 라멘의 원조 · 가는 면 · 면 추가(가에다마)', meals: 'ldn' },
+      ] },
+      { area: '하카타역', keys: /하카타역|博多駅|스미요시|住吉|구시다/, list: [
+        { name: '나다이 라멘테이 하카타역 지하상가점', note: '09:00 오픈 · 아침 차슈면', meals: 'bl' },
+      ] },
+      { area: '벳푸 간나와', keys: /간나와|鉄輪|지옥|地獄|벳푸|別府|시바세키|보카이/, list: [
+        { name: '지옥찜 공방 간나와 (地獄蒸し工房 鉄輪)', note: '재료 골라 온천 증기로 쪄 먹기 · 간나와 정류장 도보 1분 · 점심 예약 가능', meals: 'ld' },
+      ] },
+      { area: '후쿠오카 공항', keys: /공항|空港|출국|탑승|면세/, list: [
+        { name: '후쿠오카공항 국제선 3층 식당가', note: '출국 심사 전 · 우동 · 덮밥 · 카레', meals: 'bld' },
+        { name: '면세구역 하카타 푸드홀', note: '출국 심사 후 · 우동 · 야키토리 · 라멘 · 붐빌 수 있음', meals: 'ld' },
+        { name: '국내선 라멘 활주로', note: '라멘 가게 모음 · 국제선에서 무료 셔틀', meals: 'ld' },
+      ] },
+    ],
+  };
+  const mealOf = (title, time) => {
+    if (/아침|조식|모닝|브런치/.test(title)) return 'b';
+    if (/점심|런치/.test(title)) return 'l';
+    if (/야타이|야식|屋台/.test(title)) return 'n';
+    if (/저녁|디너|석식/.test(title)) return 'd';
+    const m = /^\d{2}:\d{2}$/.test(time || '') ? toMin(time) : 720;
+    return m < 630 ? 'b' : m < 900 ? 'l' : m < 1260 ? 'd' : 'n';
+  };
+  // 이 식사에 맞는 추천: 이름 · 장소 · 메모 → 같은 날 앞 일정(어디서 오는지) → 묵는 곳 → 여행지 전체(공항 제외)
+  const foodRecsFor = ({ title, place, memo, date, time, id }) => {
+    const areas = FOOD_RECS[state.settings.city]; if (!areas) return null;
+    if (/숙소|호텔|조식|룸서비스|료칸/.test(title || '')) return { hotel: true };
+    const meal = mealOf(title || '', time);
+    const hit = t => areas.filter(a => a.keys.test(t));
+    const pick = found => found.flatMap(a => a.list.filter(f => f.meals.includes(meal)).map(f => ({ ...f, area: a.area })));
+    const key = `${date} ${time || '99:99'}`;
+    const before = state.items.filter(i => i.id !== id && `${i.date} ${i.time}` < key).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+    // 이동 일정(A → B)은 도착지 B만 본다
+    const text = i => { const t = /→/.test(i.title) ? i.title.split('→').pop() : i.title; return `${t} ${i.place || ''}`; };
+    // 묵는 곳: 가장 가까운 '체크인' 일정과 그 바로 앞 이동 일정의 지역
+    const k = before.findIndex(i => /체크인/.test(i.title));
+    const tries = [[hit(`${title} ${place} ${memo}`), ''],
+      ...before.filter(i => i.date === date).map(i => [hit(text(i)), '바로 앞 일정 기준']),
+      [k >= 0 ? hit([before[k], before[k + 1]].filter(Boolean).map(text).join(' ')) : [], '묵는 곳 기준']];
+    let found = [], from = '', list = [];
+    for (const [f, why] of tries) { const l = pick(f); if (l.length) { found = f; from = why; list = l; break; } }
+    if (!list.length) list = pick(areas.filter(a => !/공항/.test(a.area)));
+    return { meal, areas: found.map(a => a.area), from, list, all: !found.length };
+  };
+  const MEAL_LABEL = { b: '아침', l: '점심', d: '저녁', n: '늦은 밤' };
+  const renderFoodRecs = form => {
+    const box = $('.food-recs', form); if (!box) return;
+    const E = form.elements, have = new Set($$('.food-row [name=food_name]', form).map(x => x.value.trim()));
+    const rec = foodRecsFor({ title: E.title.value, place: E.place.value, memo: E.memo ? E.memo.value : '', date: E.date.value, time: E.time.value, id: form.dataset.id });
+    const q = `${E.place.value || (rec && rec.areas && rec.areas[0]) || E.title.value} 맛집 ${city().en}`;
+    const search = `<a class="link small" href="${mapUrl(q)}" target="_blank" rel="noopener">${icon('pin')}구글 지도에서 주변 식당 찾기</a>`;
+    if (rec && rec.hotel) { box.innerHTML = `<p class="muted small">숙소에서 먹는 식사라 추천은 생략했어요. 밖에서 먹는다면 아래에서 찾아보세요.</p>${search}`; return; }
+    if (!rec || !rec.list.length) { box.innerHTML = search; return; }
+    const where = rec.all ? `${city().name} 전체` : rec.areas.join(' · ') + (rec.from ? ` (${rec.from})` : '');
+    box.innerHTML = `<p class="label">추천 식당 <span class="muted small">${esc(where)} · ${MEAL_LABEL[rec.meal]}</span></p>
+      <div class="rec-list">${rec.list.map(f => `<button type="button" class="rec ${have.has(f.name) ? 'on' : ''}" data-food-rec="${esc(f.name)}" data-note="${esc(f.note)}"${have.has(f.name) ? ' disabled' : ''}><b>${have.has(f.name) ? icon('check') : icon('plus')}${esc(f.name)}</b><small>${esc(rec.all ? `${f.area} · ` : '')}${esc(f.note)}</small></button>`).join('')}</div>${search}`;
+  };
+
   const foodRow = (f = {}) => `<div class="food-row">
       <input name="food_name" maxlength="60" value="${esc(f.name || '')}" placeholder="식당 이름 (예: 이치란 텐진점)" autocomplete="off" aria-label="식당 이름">
       <input name="food_note" maxlength="80" value="${esc(f.note || '')}" placeholder="메뉴 · 예산 · 예약 (선택)" aria-label="식당 메모">
@@ -1095,7 +1177,8 @@
         <label class="field"><span>장소 <i class="muted small">선택 · 지도 검색에 써요</i></span><input id="ed-place" name="place" maxlength="120" value="${v('place')}" placeholder="주소나 가게 이름"></label>
         ${(() => { const fs = it ? foodOf(it) : [], show = fs.length > 0 || (it && isMealCat(it.category)); return `<div class="field ed-food"${show ? '' : ' hidden'}><span>식당 <i class="muted small">여러 곳이면 맨 위가 1순위 · 지도와 길찾기도 1순위로</i></span>
           <div class="food-rows">${(fs.length ? fs : [{}]).map(foodRow).join('')}</div>
-          <button type="button" class="btn btn-secondary btn-sm" data-food-add>${icon('plus')}식당 추가</button></div>
+          <button type="button" class="btn btn-secondary btn-sm" data-food-add>${icon('plus')}식당 추가</button>
+          <div class="food-recs"></div></div>
           <button type="button" class="link ed-food-show" data-food-show${show ? ' hidden' : ''}>${icon('plus')}식당 넣기</button>`; })()}
         <details class="more ed-more"${moreOpen ? ' open' : ''}><summary>메모 · 알림 · 지도 링크</summary>
           <label class="field"><span>메모</span><textarea id="ed-memo" name="memo" rows="3" maxlength="500">${v('memo')}</textarea></label>
@@ -1115,6 +1198,7 @@
     </form>`;
     if (!dlg.open) dlg.showModal();
     // 폰에서는 키보드가 바로 올라오면 시트가 가려지므로 넓은 화면에서만 이름 칸에 바로 커서를 둔다
+    renderFoodRecs($('#edit-form'));
     if (!it && matchMedia('(min-width: 960px)').matches) $('#ed-title').focus();
   };
 
@@ -1124,13 +1208,20 @@
   const editorClick = t => {
     const f = $('#edit-form'); if (!f || !f.contains(t)) return false;
     const E = f.elements;
-    if (t.dataset.edDate) { E.date.value = t.dataset.edDate; $$('[data-ed-date]', f).forEach(b => b.classList.toggle('on', b === t)); $('.ed-date-other', f).classList.remove('on'); return true; }
+    if (t.dataset.edDate) { E.date.value = t.dataset.edDate; $$('[data-ed-date]', f).forEach(b => b.classList.toggle('on', b === t)); $('.ed-date-other', f).classList.remove('on'); renderFoodRecs(f); return true; }
     if (t.dataset.edNudge) { if (/^\d{2}:\d{2}$/.test(E.time.value)) { const dur = /^\d{2}:\d{2}$/.test(E.end.value) ? toMin(E.end.value) - toMin(E.time.value) : null; E.time.value = addMin(E.time.value, +t.dataset.edNudge); if (dur != null) E.end.value = addMin(E.time.value, dur); } return true; }
     if (t.dataset.edDur) { E.end.value = +t.dataset.edDur && /^\d{2}:\d{2}$/.test(E.time.value) ? addMin(E.time.value, +t.dataset.edDur) : ''; return true; }
     if (t.dataset.edCat != null) { const on = !t.classList.contains('on'); $$('[data-ed-cat]', f).forEach(b => b.classList.toggle('on', on && b === t)); E.category.value = on ? t.dataset.edCat : ''; if (on && isMealCat(t.dataset.edCat)) { $('.ed-food', f).hidden = false; $('.ed-food-show', f).hidden = true; } return true; }
+    if (t.dataset.foodRec) {
+      const empty = $$('.food-row', f).find(row => !row.querySelector('[name=food_name]').value.trim());
+      if (!empty) $('.food-rows', f).insertAdjacentHTML('beforeend', foodRow());
+      const row = empty || $$('.food-row', f).pop();
+      row.querySelector('[name=food_name]').value = t.dataset.foodRec; row.querySelector('[name=food_note]').value = t.dataset.note || '';
+      renderFoodRecs(f); return true;
+    }
     if (t.hasAttribute('data-food-show')) { $('.ed-food', f).hidden = false; t.hidden = true; const n = $('.food-row [name=food_name]', f); if (n) n.focus(); return true; }
     if (t.hasAttribute('data-food-add')) { $('.food-rows', f).insertAdjacentHTML('beforeend', foodRow()); const rows = $$('.food-row', f); rows[rows.length - 1].querySelector('input').focus(); return true; }
-    if (t.hasAttribute('data-food-del')) { const row = t.closest('.food-row'); if ($$('.food-row', f).length > 1) row.remove(); else row.querySelectorAll('input').forEach(x => { x.value = ''; }); return true; }
+    if (t.hasAttribute('data-food-del')) { const row = t.closest('.food-row'); if ($$('.food-row', f).length > 1) row.remove(); else row.querySelectorAll('input').forEach(x => { x.value = ''; }); renderFoodRecs(f); return true; }
     if (t.hasAttribute('data-food-up')) { const row = t.closest('.food-row'); row.parentNode.prepend(row); return true; }
     if (t.hasAttribute('data-ed-copy')) { saveEditor(f, 'copy'); return true; }
     if (t.hasAttribute('data-ed-again')) { saveEditor(f, 'again'); return true; }
@@ -1848,6 +1939,7 @@
   });
   document.addEventListener('input', e => {
     const t = e.target;
+    if (t.form && t.form.id === 'edit-form' && /^(title|place|time|food_name)$/.test(t.name)) renderFoodRecs(t.form);
     if (t.form && t.form.id === 'exp-form') { expSum(); return; }
     if (!t.dataset.conv) return;
     const per = krwPer(city().cur); if (!per) return;
