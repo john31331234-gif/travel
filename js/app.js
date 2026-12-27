@@ -1130,12 +1130,59 @@
     const E = form.elements, have = new Set($$('.food-row [name=food_name]', form).map(x => x.value.trim()));
     const rec = foodRecsFor({ title: E.title.value, place: E.place.value, memo: E.memo ? E.memo.value : '', date: E.date.value, time: E.time.value, id: form.dataset.id });
     const q = `${E.place.value || (rec && rec.areas && rec.areas[0]) || E.title.value} 맛집 ${city().en}`;
-    const search = `<a class="link small" href="${mapUrl(q)}" target="_blank" rel="noopener">${icon('pin')}구글 지도에서 주변 식당 찾기</a>`;
+    const search = `<div class="food-search"><a class="link small" data-food-search href="${mapUrl(q)}" target="_blank" rel="noopener">${icon('pin')}구글 지도에서 주변 식당 찾기</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-food-paste>${icon('sheet')}복사한 식당 붙여넣기</button>
+      <p class="muted small">구글 지도에서 식당 → 공유 → 링크 복사 후 돌아와 붙여넣기를 누르세요. 돌아오면 이 화면이 다시 열려요.</p>
+      <input class="food-paste-input" hidden autocomplete="off" placeholder="여기를 길게 눌러 붙여넣기" aria-label="복사한 식당 붙여넣기"></div>`;
     if (rec && rec.hotel) { box.innerHTML = `<p class="muted small">숙소에서 먹는 식사라 추천은 생략했어요. 밖에서 먹는다면 아래에서 찾아보세요.</p>${search}`; return; }
     if (!rec || !rec.list.length) { box.innerHTML = search; return; }
     const where = rec.all ? `${city().name} 전체` : rec.areas.join(' · ') + (rec.from ? ` (${rec.from})` : '');
     box.innerHTML = `<p class="label">추천 식당 <span class="muted small">${esc(where)} · ${MEAL_LABEL[rec.meal]}</span></p>
       <div class="rec-list">${rec.list.map(f => `<button type="button" class="rec ${have.has(f.name) ? 'on' : ''}" data-food-rec="${esc(f.name)}" data-note="${esc(f.note)}"${have.has(f.name) ? ' disabled' : ''}><b>${have.has(f.name) ? icon('check') : icon('plus')}${esc(f.name)}</b><small>${esc(rec.all ? `${f.area} · ` : '')}${esc(f.note)}</small></button>`).join('')}</div>${search}`;
+  };
+
+  // 구글 지도 '공유'로 복사한 글: 가게 이름(첫 줄) + 지도 링크
+  const parseShared = text => {
+    const t = String(text || '').trim();
+    const url = (t.match(/https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps)\S*/) || [])[0] || '';
+    let name = t.replace(url, '').split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+    if (!name && url) { try { const u = new URL(url); name = u.searchParams.get('query') || u.searchParams.get('q') || decodeURIComponent((u.pathname.match(/\/place\/([^/]+)/) || [])[1] || '').replace(/\+/g, ' '); } catch { /* 이름 없음 */ } }
+    return { name: name.replace(/^["“']|["”']$/g, '').slice(0, 60), url };
+  };
+  const addFood = (form, f) => {
+    const empty = $$('.food-row', form).find(row => !row.querySelector('[name=food_name]').value.trim());
+    if (!empty) $('.food-rows', form).insertAdjacentHTML('beforeend', foodRow());
+    const row = empty || $$('.food-row', form).pop();
+    row.querySelector('[name=food_name]').value = f.name || ''; row.querySelector('[name=food_note]').value = f.note || ''; row.querySelector('[name=food_url]').value = f.url || '';
+    $('.ed-food', form).hidden = false; $('.ed-food-show', form).hidden = true;
+    renderFoodRecs(form);
+    if (!f.name) row.querySelector('[name=food_name]').focus();
+  };
+  const pasteFood = (form, text) => {
+    const f = parseShared(text);
+    if (!f.name && !f.url) { toast('식당 정보를 찾지 못했어요', '구글 지도에서 공유 → 링크 복사를 한 뒤 다시 눌러 주세요'); return false; }
+    addFood(form, f); toast('식당을 넣었어요', f.name || '이름을 적어 주세요'); return true;
+  };
+  // 구글 지도로 찾으러 갈 때 지금 수정 화면을 기억했다가, 돌아오면 다시 열고 붙여넣기 버튼을 보여 준다
+  const rememberFoodSearch = form => {
+    const E = form.elements;
+    store.set('foodReturn', { t: Date.now(), id: form.dataset.id || '', date: E.date.value, time: E.time.value, title: E.title.value, category: E.category.value,
+      rows: $$('.food-row', form).map(row => ({ name: row.querySelector('[name=food_name]').value.trim(), note: row.querySelector('[name=food_note]').value.trim(), url: row.querySelector('[name=food_url]').value.trim() })).filter(x => x.name) });
+  };
+  const resumeFoodSearch = () => {
+    const r = store.get('foodReturn', null);
+    if (!r || Date.now() - r.t > 30 * 60000) return;
+    store.set('foodReturn', null);
+    let f = $('#edit-form');
+    if (!f) {
+      if (r.id && !state.items.some(i => i.id === r.id)) return;
+      openEditor(r.id || null, r.date, r.time); f = $('#edit-form'); if (!f) return;
+      if (!r.id) { f.elements.title.value = r.title || ''; f.elements.category.value = r.category || ''; }
+      if (r.rows && r.rows.length) $('.food-rows', f).innerHTML = r.rows.map(foodRow).join('');
+      $('.ed-food', f).hidden = false; $('.ed-food-show', f).hidden = true; renderFoodRecs(f);
+    }
+    const b = $('[data-food-paste]', f);
+    if (b) { b.classList.add('pulse'); b.scrollIntoView({ block: 'center' }); }
   };
 
   const foodRow = (f = {}) => `<div class="food-row">
@@ -1208,10 +1255,18 @@
   const editorClick = t => {
     const f = $('#edit-form'); if (!f || !f.contains(t)) return false;
     const E = f.elements;
+    if (t.hasAttribute('data-food-search')) { rememberFoodSearch(f); return false; }
     if (t.dataset.edDate) { E.date.value = t.dataset.edDate; $$('[data-ed-date]', f).forEach(b => b.classList.toggle('on', b === t)); $('.ed-date-other', f).classList.remove('on'); renderFoodRecs(f); return true; }
     if (t.dataset.edNudge) { if (/^\d{2}:\d{2}$/.test(E.time.value)) { const dur = /^\d{2}:\d{2}$/.test(E.end.value) ? toMin(E.end.value) - toMin(E.time.value) : null; E.time.value = addMin(E.time.value, +t.dataset.edNudge); if (dur != null) E.end.value = addMin(E.time.value, dur); } return true; }
     if (t.dataset.edDur) { E.end.value = +t.dataset.edDur && /^\d{2}:\d{2}$/.test(E.time.value) ? addMin(E.time.value, +t.dataset.edDur) : ''; return true; }
     if (t.dataset.edCat != null) { const on = !t.classList.contains('on'); $$('[data-ed-cat]', f).forEach(b => b.classList.toggle('on', on && b === t)); E.category.value = on ? t.dataset.edCat : ''; if (on && isMealCat(t.dataset.edCat)) { $('.ed-food', f).hidden = false; $('.ed-food-show', f).hidden = true; } return true; }
+    if (t.hasAttribute('data-food-paste')) {
+      t.classList.remove('pulse');
+      const box = $('.food-paste-input', f);
+      if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(x => { if (!pasteFood(f, x)) { box.hidden = false; box.focus(); } }).catch(() => { box.hidden = false; box.focus(); });
+      else { box.hidden = false; box.focus(); }
+      return true;
+    }
     if (t.dataset.foodRec) {
       const empty = $$('.food-row', f).find(row => !row.querySelector('[name=food_name]').value.trim());
       if (!empty) $('.food-rows', f).insertAdjacentHTML('beforeend', foodRow());
@@ -1940,6 +1995,7 @@
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.form && t.form.id === 'edit-form' && /^(title|place|time|food_name)$/.test(t.name)) renderFoodRecs(t.form);
+    if (t.classList.contains('food-paste-input') && t.value.trim()) { if (pasteFood(t.form, t.value)) { t.value = ''; t.hidden = true; } }
     if (t.form && t.form.id === 'exp-form') { expSum(); return; }
     if (!t.dataset.conv) return;
     const per = krwPer(city().cur); if (!per) return;
@@ -1995,7 +2051,8 @@
   $('#detail').addEventListener('click', e => { if (e.target === e.currentTarget && !$('#edit-form, #exp-form')) e.currentTarget.close(); });
   // Esc도 마찬가지: 쓰던 내용이 있으면 닫지 않는다
   $('#detail').addEventListener('cancel', e => { const f = $('#edit-form, #exp-form'); if (f && editorDirty(f)) { e.preventDefault(); toast(f.id === 'exp-form' ? '작성 중인 경비가 있어요' : '작성 중인 일정이 있어요', '닫으려면 X를 눌러 주세요'); } });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlerts(); render(true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkAlerts(); render(true); resumeFoodSearch(); } });
+  window.addEventListener('focus', () => setTimeout(resumeFoodSearch, 100));
 
   // ---------- 시작 ----------
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -2237,6 +2294,7 @@
   const VIEWS = ['today', 'schedule', 'budget', 'upload', 'tools', 'settings'];
   const initial = (location.hash || '').slice(1);
   setView(VIEWS.includes(initial) ? initial : 'today');
+  setTimeout(resumeFoodSearch, 400);
   window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS.includes(v) && v !== state.view) { if ($('#detail').open) $('#detail').close(); setView(v); } });
   setSyncStatus('local');
   // claude.ai 미리보기면 그 공유 저장소, 아니면 Firebase 로그인을 쓴다
