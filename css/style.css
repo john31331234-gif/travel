@@ -1151,3 +1151,7 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
 :root[data-skin="sketch"] .pl-tag { align-self: center; margin-top: 4px; border-radius: 50%; }
 :root[data-skin="sketch"] .pl-memo textarea { font-size: 20px; padding-top: 4px; }
 @media (hover: hover) { :root[data-skin="sketch"] .pl-line:hover { background: rgba(255, 240, 160, .45); } }
+
+/* 포스트잇 모서리: 접힌 귀 · 말린 모서리 없이 반듯한 네모 */
+:root[data-skin="sketch"] .tt-block::before { display: none; }
+:root[data-skin="sketch"] .tt-block, :root[data-skin="sketch"] .s-card, :root[data-skin="sketch"] .hero { border-radius: 3px; }
