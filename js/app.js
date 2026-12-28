@@ -718,6 +718,24 @@
   PHONE.addEventListener && PHONE.addEventListener('change', () => { if (state.view === 'schedule') renderSchedule(); });
 
   // ---------- 화면: 전체 일정 ----------
+  // ---------- 플래너 보기: 주간 플래너 종이처럼 일차마다 칸 하나, 마지막 칸은 메모 ----------
+  const plannerHtml = (ds, t, now) => {
+    const memo = (state.extras && state.extras.plannerMemo) || '';
+    const range = `${ds[0].replace(/-/g, '.')} ~ ${ds[ds.length - 1].slice(5).replace('-', '.')}`;
+    const box = (d, i) => `<section class="pl-box${d === t ? ' today' : ''}">
+        <h3 class="pl-day"><b>${i + 1}일차</b><small>${fmtShort(d)}${d === t ? ' · 오늘' : ''}</small><button class="pl-add" data-add="${d}" aria-label="${i + 1}일차에 일정 추가">${icon('plus')}</button></h3>
+        <ul class="pl-lines">${state.items.filter(x => x.date === d).map(it => {
+          const tr = transportFor(it), f = foodOf(it)[0];
+          return `<li><button class="pl-line${statusOf(it, now) === 'done' ? ' done' : ''}" data-open="${esc(it.id)}" data-cat="${catKey(it.category)}"><i class="pl-tag" aria-hidden="true"></i><time>${it.time}</time><span>${esc(it.title)}${f ? `<small> · ${esc(f.name)}</small>` : ''}</span>${tr && tr.level !== 'ok' ? `<em class="${tr.level}">${LEVEL[tr.level][1]}</em>` : ''}</button></li>`;
+        }).join('')}</ul></section>`;
+    const n = ds.length, span4 = 4 - (n % 4 || 4) || 4, span2 = 2 - (n % 2 || 2) || 2;
+    return `<div class="planner">
+      <header class="pl-head"><h2 class="pl-title">이번 여행 플래너</h2><p class="pl-date"><span>Date.</span><b>${range}</b></p></header>
+      <div class="pl-grid">${ds.map(box).join('')}
+        <section class="pl-box pl-memo" style="--span4:${span4};--span2:${span2}"><h3 class="pl-day"><b>Memo.</b><small>자유롭게 적어요 · 다른 기기에도 저장돼요</small></h3>
+          <textarea id="planner-memo" aria-label="여행 메모" spellcheck="false">${esc(memo)}</textarea></section>
+      </div></div>`;
+  };
   const renderSchedule = () => {
     const now = Date.now(), ds = days(), t = todayStr();
     const pills = $('#sched-pills');
@@ -728,9 +746,10 @@
       return;
     }
     // 보기 방식: 시간표(모든 일차를 시간 줄에 나란히) · 일차별(하루씩 여정 지도)
-    const mode = state.settings.schedMode === 'board' ? 'board' : 'table';
+    const mode = ['board', 'planner'].includes(state.settings.schedMode) ? state.settings.schedMode : 'table';
     $('#sched-mode').hidden = false;
-    $('#sched-mode').innerHTML = [['table', '시간표'], ['board', '일차별']].map(([k, l]) => `<button class="pill" role="tab" aria-selected="${k === mode}" data-smode="${k}">${l}</button>`).join('');
+    $('#sched-mode').innerHTML = [['table', '시간표'], ['board', '일차별'], ['planner', '플래너']].map(([k, l]) => `<button class="pill" role="tab" aria-selected="${k === mode}" data-smode="${k}">${l}</button>`).join('');
+    if (mode === 'planner') { pills.hidden = true; $('#schedule-list').innerHTML = plannerHtml(ds, t, now); state.flash = null; return; }
     if (mode === 'table') {
       // 폰에서는 4일을 한꺼번에 넣으면 칸이 좁아서 일차 버튼으로 하루씩 본다 (데스크톱은 전체 그대로)
       const phone = PHONE.matches;
@@ -928,7 +947,10 @@
     const p = state.pending;
     if (!p || !p.items || !p.items.length) return;
     state.items = p.items;
-    state.extras = p.extras === undefined ? parseExtras(p.book) : p.extras; applyLiveRate();
+    const keepMemo = state.extras && state.extras.plannerMemo;
+    state.extras = p.extras === undefined ? parseExtras(p.book) : p.extras;
+    if (keepMemo) { if (!state.extras) state.extras = {}; state.extras.plannerMemo = keepMemo; }
+    applyLiveRate();
     state.fired = {}; state.snooze = {};
     // 이미 지난 알림은 한꺼번에 울리지 않도록 보낸 것으로 표시한다
     const now = Date.now();
@@ -1929,7 +1951,7 @@
   const render = background => {
     renderTripCard();
     if (state.view === 'today') renderToday();
-    if (state.view === 'schedule') renderSchedule();
+    if (state.view === 'schedule' && !(background && document.activeElement && document.activeElement.id === 'planner-memo')) renderSchedule();
     if (state.view === 'upload' && !background) renderUpload();
     if (state.view === 'settings' && !background) renderSettings();
     if (state.view === 'budget' && !(background && document.activeElement && document.activeElement.closest('#budget-body'))) renderBudget();
@@ -1995,6 +2017,7 @@
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.form && t.form.id === 'edit-form' && /^(title|place|time|food_name)$/.test(t.name)) renderFoodRecs(t.form);
+    if (t.id === 'planner-memo') { if (!state.extras) state.extras = {}; state.extras.plannerMemo = t.value; clearTimeout(t._save); t._save = setTimeout(save, 400); }
     if (t.classList.contains('food-paste-input') && t.value.trim()) { if (pasteFood(t.form, t.value)) { t.value = ''; t.hidden = true; } }
     if (t.form && t.form.id === 'exp-form') { expSum(); return; }
     if (!t.dataset.conv) return;
