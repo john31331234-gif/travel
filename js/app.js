@@ -619,7 +619,7 @@
     const segs = liveSegs(), cnt = k => segs.filter(s => s.level === k).length;
     const ov = overlaps().filter(x => ds.includes(x.date));
     return `<div class="tt-toolbar">${segs.length ? `<div class="tt-issues"><span class="tt-issues-l">이동 점검</span><span class="chip soon">지연 ${cnt('late')}</span><span class="chip warn">빠듯 ${cnt('tight')}</span></div>` : ''}</div>${ov.length ? `<p class="tt-overlap">${icon('clock')}<span>겹친 일정이 <b>${ov.length}개</b> 있어요. 일정은 겹칠 수 없어요.</span><button class="btn btn-sm btn-primary" data-fix-overlaps>자동 정리</button></p>` : ''}<p class="tt-hint">칸을 누르면 수정 · 빈 곳을 누르면 그 시간에 추가 · 칸을 끌어서 시간 이동</p>
-      <div class="timetable${ds.length === 1 ? ' one' : ''}" style="--days:${ds.length};--startH:${startH}">
+      <div class="tt-sheet"><div class="timetable${ds.length === 1 ? ' one' : ''}" style="--days:${ds.length};--startH:${startH}">
         <div class="tt-head"><span class="tt-corner">시간</span>${ds.map((d, i) => `<button class="tt-day${d === t ? ' today' : ''}" data-sday="${d}" data-smode-to="board">${days().indexOf(d) + 1}일차 <small>${fmtShort(d)}</small></button>`).join('')}</div>
         <div class="tt-info"><span class="tt-corner">하루</span>${ds.map(d => { const L = dayLoad(d), C = dayCost(d);
           // 하루 요약은 판정 · 경비 합계 · 큰 구분 셋만 (나머지는 '그 외'로 묶는다)
@@ -627,7 +627,7 @@
           const shown = parts.length > 3 ? parts.slice(0, 2).concat({ cat: '그 외', v: parts.slice(2).reduce((x, p) => x + p.v, 0), color: '#B9BFBD', i: 'x' }) : parts;
           return `<div class="tt-dinfo">${L || C ? `<div class="dinfo-top">${L ? `<span class="load ${L.key}" title="부담 점수 ${L.score}"><span class="load-chip">${L.label}</span></span>` : ''}${C ? `<span class="dinfo-total" title="예상 경비${C.actual ? ` · 실제 ${won(C.actual)}` : ''}"><small>예상 경비</small><b>${won(C.budget)}</b></span>` : ''}</div>` : ''}${shown.length ? `<div class="cost-pie">${donut(shown, C.budget, PHONE.matches && ds.length === 1 ? 84 : 64)}<ul class="cost-legend">${shown.map(x => `<li title="${x.cat} ${Math.round(x.v / C.budget * 100)}%"><i style="background:var(--cc${x.i}, ${x.color})"></i><span>${x.cat}</span><b>${won(x.v)}</b></li>`).join('')}</ul></div>` : ''}</div>`; }).join('')}</div>
         <div class="tt-body"><div class="tt-hours" style="--total:${total}">${hours}</div>${ds.map(col).join('')}</div>
-      </div>`;
+      </div></div>`;
   };
 
   // ---------- 시간표 끌어서 옮기기 · 아래 끝을 끌어 길이 바꾸기 ----------

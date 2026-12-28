@@ -1043,3 +1043,24 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
 :root[data-skin="sketch"] .tt-head, :root[data-skin="sketch"] .tt-info, :root[data-skin="sketch"] .tt-info .tt-corner, :root[data-skin="sketch"] .tt-hours, :root[data-skin="sketch"] .tt-col { background-color: var(--bg-surface); }
 :root[data-skin="sketch"] .tt-day b, :root[data-skin="sketch"] .tt-day { font-family: var(--font-hand); }
 :root[data-skin="sketch"] .pl-date b { font-family: var(--font-hand); font-size: 18px; }
+
+/* 손그림 노트: 시간표를 노트에 테이프로 붙인 모눈종이처럼 (노트의 파란 줄 · 빨간 여백선과 같은 색) */
+:root[data-skin="sketch"] .timetable { --pl-ink: rgba(43, 43, 48, .72); --pl-grid: #E4ECF6; --pl-hour: #C9D9EC;
+  background: #FFFEFA; border: 1.5px solid var(--pl-ink); border-radius: var(--r-card); box-shadow: 0 1px 1px rgba(60, 45, 10, .06), 3px 6px 14px -8px rgba(60, 45, 10, .28); }
+:root[data-skin="sketch"] .tt-head, :root[data-skin="sketch"] .tt-info, :root[data-skin="sketch"] .tt-info .tt-corner,
+:root[data-skin="sketch"] .tt-hours, :root[data-skin="sketch"] .tt-col { background-color: transparent; }
+:root[data-skin="sketch"] .tt-head { border-bottom-width: 1.5px; }
+:root[data-skin="sketch"] .tt-corner, :root[data-skin="sketch"] .tt-day, :root[data-skin="sketch"] .tt-dinfo, :root[data-skin="sketch"] .tt-col { border-left-width: 1.5px; }
+:root[data-skin="sketch"] .tt-corner { border-left: 0; }
+:root[data-skin="sketch"] .tt-info { border-bottom-width: 1.5px; }
+/* 시간 칸 오른쪽에 노트처럼 빨간 여백선 */
+:root[data-skin="sketch"] .tt-hours { box-shadow: inset -1.5px 0 0 var(--margin-red); }
+:root[data-skin="sketch"] .tt-hours span { color: var(--text-secondary); }
+:root[data-skin="sketch"] .tt-day.today { background: linear-gradient(transparent 62%, var(--highlight) 62%); }
+/* 양쪽 위 모서리에 마스킹테이프 */
+.tt-sheet { position: relative; }
+:root[data-skin="sketch"] .tt-sheet::before, :root[data-skin="sketch"] .tt-sheet::after {
+  content: ""; position: absolute; top: -10px; width: 86px; height: 22px; background: var(--tape); z-index: 4; pointer-events: none; }
+:root[data-skin="sketch"] .tt-sheet::before { left: 28px; transform: rotate(-4deg); }
+:root[data-skin="sketch"] .tt-sheet::after { right: 28px; transform: rotate(3deg); }
+:root[data-skin="sketch"] .tt-sheet { margin-top: 18px; }
