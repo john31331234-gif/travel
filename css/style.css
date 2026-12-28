@@ -1054,7 +1054,7 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
 :root[data-skin="sketch"] .tt-corner { border-left: 0; }
 :root[data-skin="sketch"] .tt-info { border-bottom-width: 1.5px; }
 /* 시간 칸 오른쪽에 노트처럼 빨간 여백선 */
-:root[data-skin="sketch"] .tt-hours { box-shadow: inset -1.5px 0 0 var(--margin-red); }
+:root[data-skin="sketch"] .tt-hours { border-right: 1.5px solid var(--margin-red); }
 :root[data-skin="sketch"] .tt-hours span { color: var(--text-secondary); }
 :root[data-skin="sketch"] .tt-day.today { background: linear-gradient(transparent 62%, var(--highlight) 62%); }
 /* 양쪽 위 모서리에 마스킹테이프 */
@@ -1141,7 +1141,7 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
 @media (max-width: 1100px) { :root[data-skin="sketch"] .pl-box:nth-child(4n)::before { display: block; } :root[data-skin="sketch"] .pl-box:nth-child(2n)::before { display: none; } }
 @media (max-width: 600px) { :root[data-skin="sketch"] .pl-box::before { display: none !important; } }
 /* 모눈 대신 노트 줄: 글씨가 줄 위에 앉도록 */
-:root[data-skin="sketch"] .pl-lines, :root[data-skin="sketch"] .pl-memo textarea { background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
+:root[data-skin="sketch"] .pl-lines, :root[data-skin="sketch"] .pl-memo textarea { background: linear-gradient(transparent 31px, var(--rule) 31px) 0 0 / 100% 32px; }
 :root[data-skin="sketch"] .pl-day { height: 40px; padding: 10px 10px 0; }
 :root[data-skin="sketch"] .pl-day b { font-size: 20px; }
 :root[data-skin="sketch"] .pl-line { align-items: flex-end; padding-bottom: 5px; }
@@ -1155,3 +1155,12 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
 /* 포스트잇 모서리: 접힌 귀 · 말린 모서리 없이 반듯한 네모 */
 :root[data-skin="sketch"] .tt-block::before { display: none; }
 :root[data-skin="sketch"] .tt-block, :root[data-skin="sketch"] .s-card, :root[data-skin="sketch"] .hero { border-radius: 3px; }
+
+/* 이미지 저장용: 화면 밖에 PC 너비로 그린다 */
+.capture-root { position: absolute; left: -30000px; top: 0; width: 1380px; padding: 36px 40px 44px; background-color: var(--bg-canvas); color: var(--text-primary); display: flex; flex-direction: column; gap: 18px; }
+:root[data-skin="sketch"] .capture-root { background-image: linear-gradient(transparent 31px, var(--rule) 31px); background-size: 100% 32px; }
+.capture-root .cap-head { display: flex; flex-direction: column; gap: 4px; }
+.capture-root .timetable { overflow: visible; }
+.capture-root .cap-memo { flex: 1; min-height: calc(var(--pl-row, 30px) * 4); padding: 0 10px; white-space: pre-wrap; font-size: 15px; line-height: var(--pl-row, 30px); }
+:root[data-skin="sketch"] .capture-root .cap-memo { font-family: var(--font-hand); font-size: 20px; background: linear-gradient(transparent 31px, var(--rule) 31px) 0 0 / 100% 32px; }
+.capture-root .tt-block { cursor: default; }

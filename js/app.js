@@ -736,8 +736,44 @@
           <textarea id="planner-memo" aria-label="여행 메모" spellcheck="false">${esc(memo)}</textarea></section>
       </div></div>`;
   };
+  // ---------- 전체 일정을 이미지로 저장 ----------
+  // 지금 보기 방식(시간표 · 플래너 · 일차별) 그대로, 화면 밖에 PC 너비로 모든 일차를 그린 뒤 html2canvas로 찍는다
+  const loadScript = src => new Promise((ok, no) => {
+    if (window.html2canvas) return ok();
+    const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = () => no(new Error('script')); document.head.appendChild(el);
+  });
+  const saveScheduleImage = async btn => {
+    const ds = days(); if (!ds.length) return;
+    const label = btn.innerHTML; btn.disabled = true; btn.innerHTML = `${icon('download')}만드는 중…`;
+    const box = document.createElement('div');
+    try {
+      await loadScript('vendor/html2canvas.min.js');
+      const t = todayStr(), now = Date.now(), mode = state.settings.schedMode;
+      const range = `${ds[0].replace(/-/g, '.')} ~ ${ds[ds.length - 1].slice(5).replace('-', '.')}`;
+      const head = `<header class="cap-head"><h1 class="display">${esc(state.settings.tripName || '전체 일정')}</h1><p class="pl-date"><span>Date.</span><b>${range}</b></p></header>`;
+      const body = mode === 'planner' ? plannerHtml(ds, t, now) : mode === 'board' ? head + $('#schedule-list').innerHTML : head + timetable(ds, t, now);
+      box.className = 'capture-root'; box.innerHTML = body;
+      box.querySelectorAll('.tt-toolbar, .tt-hint, .tt-resize, .pl-add, .tt-now, .add-day, .pl-memo .pl-day small').forEach(e => e.remove());
+      const memo = box.querySelector('#planner-memo');
+      if (memo) { const d = document.createElement('div'); d.className = 'cap-memo'; d.textContent = memo.value; memo.replaceWith(d); }
+      document.body.appendChild(box);
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const canvas = await window.html2canvas(box, { scale: 2, useCORS: true, logging: false, windowWidth: 1440, backgroundColor: getComputedStyle(document.body).backgroundColor });
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+      const name = `${(state.settings.tripName || '핑트립').replace(/[\\/:*?"<>|]/g, '')}_전체일정.png`;
+      const file = new File([blob], name, { type: 'image/png' });
+      // 폰은 공유 시트(사진에 저장), PC는 파일로 내려받기
+      if (PHONE.matches && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: name });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
+      toast('전체 일정을 이미지로 저장했어요', name);
+    } catch (e) {
+      if (!e || e.name !== 'AbortError') toast('이미지를 만들지 못했어요', '잠시 뒤 다시 눌러 주세요');
+    } finally { box.remove(); btn.disabled = false; btn.innerHTML = label; }
+  };
+
   const renderSchedule = () => {
     const now = Date.now(), ds = days(), t = todayStr();
+    $('#save-image').hidden = !ds.length;
     const pills = $('#sched-pills');
     pills.hidden = !ds.length;
     $('#sched-mode').hidden = !ds.length;
@@ -2299,6 +2335,7 @@
   };
 
   $('#export-btn').addEventListener('click', exportExcel);
+  $('#save-image').addEventListener('click', e => saveScheduleImage(e.currentTarget));
   $('#patch-preview').addEventListener('click', showPatch);
   $('#patch-apply').addEventListener('click', applyPatch);
   $('#patch-input').addEventListener('input', () => { patchPlan = null; $('#patch-apply').disabled = true; });
