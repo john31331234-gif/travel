@@ -1014,3 +1014,32 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
   [data-food-paste].pulse { animation: paste-pulse 1.2s ease-in-out 3; }
 }
 [data-food-paste].pulse { border-color: var(--brand); color: var(--brand); }
+
+/* ---------- 플래너 느낌: 기존 시간표 틀은 그대로, 흰 종이 · 굵은 칸선 · 모눈 ---------- */
+.pl-date { display: flex; align-items: baseline; gap: 10px; width: min(320px, 100%); margin: 6px 0 0; padding-bottom: 4px; border-bottom: 1.5px solid var(--pl-ink, #1E1E1E); font-size: 15px; }
+.pl-date span { font-size: 14px; color: var(--text-tertiary); }
+.pl-date b { font-variant-numeric: tabular-nums; }
+.timetable { --pl-ink: #1E1E1E; --pl-grid: #E8E8E8; --pl-hour: #CFCFCF; background: #fff; border: 2px solid var(--pl-ink); border-radius: 6px; box-shadow: none; }
+.tt-head { background: #fff; color: var(--pl-ink); border-radius: 0; border-bottom: 2px solid var(--pl-ink); }
+.tt-corner, .tt-day { color: var(--pl-ink); border-left: 2px solid var(--pl-ink); font-weight: 800; }
+.tt-day { justify-content: flex-start; padding: 0 12px; }
+.tt-corner { border-left: 0; }
+.tt-day small { opacity: 1; color: #666; font-weight: 500; }
+.tt-day:hover { background: #F5F5F5; }
+.tt-day.today { background: var(--highlight); color: var(--pl-ink); }
+.tt-info { background: #fff; border-bottom: 2px solid var(--pl-ink); }
+:root .tt-dinfo { border-left: 2px solid var(--pl-ink); }
+.tt-info .tt-corner { background: #fff; color: var(--pl-ink); border-right: 0; }
+/* 모눈: 1시간마다 진한 줄, 15분마다 연한 줄, 세로도 같은 간격 */
+.tt-hours, .tt-col { background-color: #fff;
+  background-image: linear-gradient(var(--pl-hour) 1px, transparent 1px), linear-gradient(var(--pl-grid) 1px, transparent 1px), linear-gradient(90deg, var(--pl-grid) 1px, transparent 1px);
+  background-size: 100% calc(60px * var(--ppm)), 100% calc(15px * var(--ppm)), calc(15px * var(--ppm)) calc(15px * var(--ppm)); }
+.tt-hours { background-color: #fff; background-image: linear-gradient(var(--pl-hour) 1px, transparent 1px); background-size: 100% calc(60px * var(--ppm)); border-right: 0; }
+.tt-hours span { color: var(--pl-ink); }
+.tt-col { border-left: 2px solid var(--pl-ink); }
+/* 테마별 종이와 선 */
+:root[data-skin="journey"] .timetable { --pl-ink: #1B1F1E; }
+:root[data-skin="sketch"] .timetable { --pl-ink: var(--ink); --pl-grid: #ECE6D6; --pl-hour: #D8CFB8; background: var(--bg-surface); }
+:root[data-skin="sketch"] .tt-head, :root[data-skin="sketch"] .tt-info, :root[data-skin="sketch"] .tt-info .tt-corner, :root[data-skin="sketch"] .tt-hours, :root[data-skin="sketch"] .tt-col { background-color: var(--bg-surface); }
+:root[data-skin="sketch"] .tt-day b, :root[data-skin="sketch"] .tt-day { font-family: var(--font-hand); }
+:root[data-skin="sketch"] .pl-date b { font-family: var(--font-hand); font-size: 18px; }

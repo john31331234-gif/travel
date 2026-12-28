@@ -723,10 +723,14 @@
     const pills = $('#sched-pills');
     pills.hidden = !ds.length;
     $('#sched-mode').hidden = !ds.length;
+    $('#sched-date').hidden = !ds.length;
     if (!ds.length) {
       $('#schedule-list').innerHTML = `<div class="card empty-note"><p>아직 일정이 없어요. 엑셀을 올리거나 직접 만들어 보세요.</p><div class="btn-row"><button class="btn btn-primary" data-add="">${icon('plus')}직접 만들기</button><button class="btn btn-secondary" data-view="upload">${icon('upload')}엑셀 올리기</button></div></div>`;
       return;
     }
+    // 플래너처럼 제목 아래 밑줄 위에 여행 날짜
+    $('#sched-date').hidden = false;
+    $('#sched-date').innerHTML = `<span>Date.</span><b>${ds[0].replace(/-/g, '.')} ~ ${ds[ds.length - 1].slice(5).replace('-', '.')}</b>`;
     // 보기 방식: 시간표(모든 일차를 시간 줄에 나란히) · 일차별(하루씩 여정 지도)
     const mode = state.settings.schedMode === 'board' ? 'board' : 'table';
     $('#sched-mode').hidden = false;
