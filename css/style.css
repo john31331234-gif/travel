@@ -1064,3 +1064,90 @@ body.tt-dragging, body.tt-dragging * { cursor: grabbing !important; -webkit-user
 :root[data-skin="sketch"] .tt-sheet::before { left: 28px; transform: rotate(-4deg); }
 :root[data-skin="sketch"] .tt-sheet::after { right: 28px; transform: rotate(3deg); }
 :root[data-skin="sketch"] .tt-sheet { margin-top: 18px; }
+
+/* ---------- 플래너 보기: 주간 플래너 종이 ---------- */
+.planner { --pl-row: 30px; --pl-grid: #E4E4E4; --pl-line: #1E1E1E; background: #fff; color: #1E1E1E; border-radius: var(--r-card); padding: 24px 0 0; overflow: hidden; box-shadow: var(--shadow); border: var(--line); }
+.pl-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 0 24px 18px; }
+.pl-title { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.pl-hdate { margin: 0; display: flex; align-items: baseline; gap: 10px; min-width: min(280px, 100%); border-bottom: 1.5px solid var(--pl-line); padding-bottom: 4px; font-size: 15px; }
+.pl-hdate span { font-size: 14px; color: #555; }
+.pl-hdate b { font-variant-numeric: tabular-nums; }
+.pl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 2px solid var(--pl-line); }
+.pl-box { display: flex; flex-direction: column; min-width: 0; border-right: 2px solid var(--pl-line); border-bottom: 2px solid var(--pl-line); }
+.pl-box:nth-child(4n) { border-right: 0; }
+.pl-memo { grid-column: span var(--span4, 4); border-right: 0; }
+.pl-day { display: flex; align-items: baseline; gap: 8px; margin: 0; height: var(--pl-row); padding: 6px 10px 0; font-size: 16px; }
+.pl-day b { font-weight: 800; }
+.pl-day small { color: #666; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-box.today .pl-day b { background: linear-gradient(transparent 55%, var(--highlight) 55%); }
+.pl-add { margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: #555; flex: none; }
+.pl-add svg { width: 16px; height: 16px; }
+@media (hover: hover) { .pl-add:hover { background: #F0F0F0; color: #1E1E1E; } }
+/* 모눈: 가로줄은 글줄 간격, 세로줄은 같은 간격 */
+.pl-lines, .pl-memo textarea { flex: 1; margin: 0; padding: 0; list-style: none; min-height: calc(var(--pl-row) * 6);
+  background-image: linear-gradient(var(--pl-grid) 1px, transparent 1px), linear-gradient(90deg, var(--pl-grid) 1px, transparent 1px);
+  background-size: var(--pl-row) var(--pl-row); background-position: -1px -1px; }
+.pl-line { display: flex; align-items: center; gap: 6px; width: 100%; height: var(--pl-row); padding: 0 8px; text-align: left; font-size: 14px; color: inherit; border-radius: 0; }
+.pl-line time { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 13px; color: #333; }
+.pl-line span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-line small { color: #777; font-size: 12px; }
+.pl-line em { flex: none; font-style: normal; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 999px; color: #fff; background: #B26B00; }
+.pl-line em.late { background: #C93512; }
+.pl-line.done { color: #999; } .pl-line.done span { text-decoration: line-through; text-decoration-color: #bbb; }
+@media (hover: hover) { .pl-line:hover { background: rgba(0,0,0,.04); } }
+.pl-tag { flex: none; width: 8px; height: 8px; border-radius: 2px; background: #C9C9C9; }
+.pl-line[data-cat="move"] .pl-tag { background: #4E8FCB; } .pl-line[data-cat="food"] .pl-tag { background: #E08A3C; }
+.pl-line[data-cat="sight"] .pl-tag { background: #3E9B5E; } .pl-line[data-cat="rest"] .pl-tag { background: #8C7FC4; }
+.pl-line[data-cat="onsen"] .pl-tag { background: #D46A8E; } .pl-line[data-cat="free"] .pl-tag { background: #D9B300; }
+.pl-memo textarea { width: 100%; border: 0; resize: vertical; font: inherit; font-size: 15px; line-height: var(--pl-row); padding: 0 10px; color: inherit; background-color: transparent; outline: none; }
+.pl-memo textarea:focus-visible { box-shadow: inset 0 0 0 2px var(--brand); }
+@media (max-width: 1100px) {
+  .pl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-box:nth-child(4n) { border-right: 2px solid var(--pl-line); } .pl-box:nth-child(2n) { border-right: 0; }
+  .pl-memo { grid-column: span var(--span2, 2); border-right: 0; }
+}
+@media (max-width: 600px) {
+  .planner { padding-top: 18px; } .pl-head { padding: 0 16px 14px; } .pl-title { font-size: 26px; }
+  .pl-grid { grid-template-columns: 1fr; } .pl-box, .pl-box:nth-child(2n), .pl-box:nth-child(4n) { border-right: 0; }
+  .pl-memo { grid-column: auto; } .pl-line { font-size: 15px; }
+}
+/* 손그림 노트: 종이색 · 손글씨 제목 · 펜 선 */
+:root[data-skin="sketch"] .planner { background: var(--bg-surface); --pl-grid: #E8E2D2; --pl-line: var(--ink); }
+:root[data-skin="sketch"] .pl-title, :root[data-skin="sketch"] .pl-day b { font-family: var(--font-hand); }
+:root[data-skin="sketch"] .pl-title { font-size: 38px; filter: url(#pencil); }
+:root[data-skin="sketch"] .pl-line { font-family: var(--font-small); }
+:root[data-skin="sketch"] .pl-line time { font-family: var(--font-hand); font-size: 16px; }
+:root[data-skin="sketch"] .pl-memo textarea { font-family: var(--font-hand); font-size: 18px; }
+/* 여정 지도: 무채색 종이 */
+:root[data-skin="journey"] .planner { --pl-line: #1B1F1E; }
+
+/* ---------- 손그림 노트: 표를 노트에 직접 그리고 쓴 것처럼 ----------
+   바탕 · 테두리 · 그림자 · 테이프 없이 노트 줄 위에 바로. 글줄은 노트 줄 간격(32px)에 맞추고, 칸선은 살짝 흔들리는 펜 선 */
+:root[data-skin="sketch"] .tt-sheet { margin-top: 0; }
+:root[data-skin="sketch"] .tt-sheet::before, :root[data-skin="sketch"] .tt-sheet::after { display: none; }
+:root[data-skin="sketch"] .timetable { background: transparent; box-shadow: none; border-radius: 0; }
+:root[data-skin="sketch"] .planner { --pl-row: 32px; --pl-line: rgba(43, 43, 48, .82); background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 0; overflow: visible; }
+:root[data-skin="sketch"] .pl-head { padding: 0 4px 14px; }
+:root[data-skin="sketch"] .pl-title { font-size: 40px; }
+:root[data-skin="sketch"] .pl-hdate { border-bottom: 0; background: linear-gradient(var(--pl-line), var(--pl-line)) left bottom / 100% 1.5px no-repeat; }
+:root[data-skin="sketch"] .pl-hdate b { font-family: var(--font-hand); font-size: 19px; }
+/* 칸선: 테두리 대신 펜으로 그은 선(가상 요소에 손떨림 필터) */
+:root[data-skin="sketch"] .pl-grid { position: relative; border-top: 0; }
+:root[data-skin="sketch"] .pl-grid::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 8px; background: linear-gradient(var(--pl-line), var(--pl-line)) center / 100% 2px no-repeat; filter: url(#rough); pointer-events: none; }
+:root[data-skin="sketch"] .pl-box, :root[data-skin="sketch"] .pl-box:nth-child(2n), :root[data-skin="sketch"] .pl-box:nth-child(4n) { position: relative; border: 0; }
+:root[data-skin="sketch"] .pl-box::before { content: ""; position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; background: linear-gradient(var(--pl-line), var(--pl-line)) center / 2px 100% no-repeat; filter: url(#rough); pointer-events: none; z-index: 1; }
+:root[data-skin="sketch"] .pl-box::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 8px; background: linear-gradient(var(--pl-line), var(--pl-line)) center / 100% 2px no-repeat; filter: url(#rough); pointer-events: none; }
+:root[data-skin="sketch"] .pl-box:nth-child(4n)::before, :root[data-skin="sketch"] .pl-memo::before { display: none; }
+@media (max-width: 1100px) { :root[data-skin="sketch"] .pl-box:nth-child(4n)::before { display: block; } :root[data-skin="sketch"] .pl-box:nth-child(2n)::before { display: none; } }
+@media (max-width: 600px) { :root[data-skin="sketch"] .pl-box::before { display: none !important; } }
+/* 모눈 대신 노트 줄: 글씨가 줄 위에 앉도록 */
+:root[data-skin="sketch"] .pl-lines, :root[data-skin="sketch"] .pl-memo textarea { background: repeating-linear-gradient(transparent 0 31px, var(--rule) 31px 32px); }
+:root[data-skin="sketch"] .pl-day { height: 40px; padding: 10px 10px 0; }
+:root[data-skin="sketch"] .pl-day b { font-size: 20px; }
+:root[data-skin="sketch"] .pl-line { align-items: flex-end; padding-bottom: 5px; }
+:root[data-skin="sketch"] .pl-line span { font-family: var(--font-hand); font-size: 18px; line-height: 1.1; }
+:root[data-skin="sketch"] .pl-line small { font-family: var(--font-small); }
+:root[data-skin="sketch"] .pl-line time { font-size: 17px; line-height: 1.1; }
+:root[data-skin="sketch"] .pl-tag { align-self: center; margin-top: 4px; border-radius: 50%; }
+:root[data-skin="sketch"] .pl-memo textarea { font-size: 20px; padding-top: 4px; }
+@media (hover: hover) { :root[data-skin="sketch"] .pl-line:hover { background: rgba(255, 240, 160, .45); } }
